@@ -74,20 +74,31 @@ const NoteDetails = () => {
 
 
     // Open generated notes in a new PDF tab
-    const handleOpenPdf = () => {
+    
+// Open generated notes in browser PDF viewer
+const handleOpenPdf = () => {
 
-        if (!note) {
-            return;
-        }
+    if (!note) {
+        return;
+    }
+
+    try {
 
         const pdfBlob = generateNotesPdf(note);
 
-        const pdfUrl = URL.createObjectURL(pdfBlob);
+        // Ensure the file has PDF MIME type
+        const pdfFile = new Blob(
+            [pdfBlob],
+            { type: "application/pdf" }
+        );
+
+        const pdfUrl = URL.createObjectURL(pdfFile);
 
         const pdfWindow = window.open(pdfUrl, "_blank");
 
         if (!pdfWindow) {
 
+            // Fallback if browser blocks popups
             const link = document.createElement("a");
 
             link.href = pdfUrl;
@@ -99,12 +110,23 @@ const NoteDetails = () => {
             link.click();
 
             document.body.removeChild(link);
+
         }
 
+        // Allow time for the browser PDF viewer to load
         setTimeout(() => {
             URL.revokeObjectURL(pdfUrl);
-        }, 60000);
-    };
+        }, 300000);
+
+    } catch (error) {
+
+        console.error("PDF opening error:", error);
+
+        alert("Unable to open PDF. Please try downloading it.");
+
+    }
+};
+
 
 
     // Load note details from backend
@@ -252,6 +274,25 @@ const NoteDetails = () => {
 
                 </header>
 
+                {/* PDF Actions */}
+
+                <div className="notes-bottom-actions">
+
+                    <button
+                        className="primary-button"
+                        onClick={handleOpenPdf}
+                    >
+                        📄 Open PDF
+                    </button>
+
+                    <button
+                        className="primary-button"
+                        onClick={handleDownloadPdf}
+                    >
+                        ⬇ Download PDF
+                    </button>
+
+                </div>
 
                 {/* AI Summary */}
 
@@ -413,33 +454,9 @@ const NoteDetails = () => {
 
                 </section>
 
+                
+                
 
-                {/* PDF and Navigation Actions */}
-
-                <div className="notes-bottom-actions">
-
-                    <Link
-                        to="/notes"
-                        className="back-notes-button"
-                    >
-                        ← Back to My Notes
-                    </Link>
-
-                    <button
-                        className="primary-button"
-                        onClick={handleOpenPdf}
-                    >
-                        📄 Open PDF
-                    </button>
-
-                    <button
-                        className="primary-button"
-                        onClick={handleDownloadPdf}
-                    >
-                        ⬇ Download PDF
-                    </button>
-
-                </div>
 
 
             </div>

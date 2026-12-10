@@ -1,3 +1,4 @@
+
 import {
     useEffect,
     useRef,
@@ -10,12 +11,15 @@ import useAuth from "../context/useAuth";
 
 import {
     getNotes,
+    getNote,
     deleteNote
 } from "../services/noteService";
 
 import {
     uploadDocument
 } from "../services/documentService";
+
+import generateNotesPdf from "../utils/generateNotesPdf";
 
 
 const Notes = () => {
@@ -32,6 +36,8 @@ const Notes = () => {
 
     const [uploading, setUploading] = useState(false);
 
+    const [downloadingNoteId, setDownloadingNoteId] = useState(null);
+
     const [error, setError] = useState("");
 
 
@@ -39,44 +45,45 @@ const Notes = () => {
     // Load AI Notes
     // ==========================================
 
-    useEffect(() => {
+    
+useEffect(() => {
 
-        const loadNotes = async () => {
+    if (!token) {
+        return;
+    }
 
-            try {
+    const loadNotes = async () => {
 
-                setLoading(true);
+        try {
 
-                setError("");
+            setLoading(true);
+            setError("");
 
-                const response = await getNotes(token);
+            const response = await getNotes(token);
 
-                setNotes(
-                    response.data?.notes || []
-                );
+            setNotes(response.data?.notes || []);
 
-            } catch (error) {
+        } catch (error) {
 
-                console.error(error);
+            console.error("Load notes error:", error);
 
-                setError(
-                    error.message ||
-                    "Failed to load AI notes."
-                );
+            setError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to load AI notes."
+            );
 
-            } finally {
+        } finally {
 
-                setLoading(false);
+            setLoading(false);
 
-            }
-        };
-
-
-        if (token) {
-            loadNotes();
         }
+    };
 
-    }, [token]);
+    loadNotes();
+
+}, [token]);
+
 
 
     // ==========================================
@@ -102,61 +109,45 @@ const Notes = () => {
             return;
         }
 
-
         setError("");
 
+        if (
+            file.type !== "application/pdf" &&
+            !file.name.toLowerCase().endsWith(".pdf")
+        ) {
 
-        // Check PDF
-        if (file.type !== "application/pdf") {
-
-            setError(
-                "Please select a PDF file."
-            );
+            setError("Please select a PDF file.");
 
             event.target.value = "";
 
             return;
         }
 
-
-        // Check 10 MB limit
         if (file.size > 10 * 1024 * 1024) {
 
-            setError(
-                "PDF size must be less than 10 MB."
-            );
+            setError("PDF size must be less than 10 MB.");
 
             event.target.value = "";
 
             return;
         }
-
 
         try {
 
             setUploading(true);
 
+            await uploadDocument(file, token);
 
-            await uploadDocument(
-                file,
-                token
-            );
-
-
-            // Clear file input
             event.target.value = "";
 
-
-            // Go to Dashboard where
-            // user can generate AI notes
             navigate("/dashboard");
-
 
         } catch (error) {
 
             console.error(error);
 
             setError(
+                error.response?.data?.message ||
                 error.message ||
                 "Failed to upload PDF."
             );
@@ -164,6 +155,95 @@ const Notes = () => {
         } finally {
 
             setUploading(false);
+
+        }
+    };
+
+
+    // ==========================================
+    // Download AI Notes as PDF
+    // ==========================================
+
+    const handleDownload = async (noteId, noteTitle) => {
+
+        let pdfUrl = null;
+
+        try {
+
+            setError("");
+
+            setDownloadingNoteId(noteId);
+
+            // Fetch complete note details
+            const response = await getNote(noteId, token);
+
+            const fullNote = response.data?.note;
+
+            if (!fullNote) {
+                throw new Error("Unable to retrieve complete notes.");
+            }
+
+            // Generate PDF using existing utility
+            const pdfResult = generateNotesPdf(fullNote);
+
+            // Verify that PDF utility returns a Blob
+            if (!(pdfResult instanceof Blob)) {
+                throw new Error(
+                    "PDF generation failed. Please check generateNotesPdf.js."
+                );
+            }
+
+            // Create temporary PDF URL
+            pdfUrl = URL.createObjectURL(pdfResult);
+
+            // Prepare safe filename
+            // Prepare PDF filename
+            const safeTitle = (noteTitle || "NoteAI-Notes")
+                .replaceAll("/", "_")
+                .replaceAll("\\", "_")
+                .replaceAll(":", "_")
+                .replaceAll("*", "_")
+                .replaceAll("?", "_")
+                .replaceAll('"', "_")
+                .replaceAll("<", "_")
+                .replaceAll(">", "_")
+                .replaceAll("|", "_")
+                .trim();
+
+            // Create download link
+            const link = document.createElement("a");
+
+            link.href = pdfUrl;
+
+            link.download = `${safeTitle || "NoteAI-Notes"}.pdf`;
+
+            document.body.appendChild(link);
+
+            link.click();
+
+            document.body.removeChild(link);
+
+        } catch (error) {
+
+            console.error("PDF download error:", error);
+
+            setError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to download PDF."
+            );
+
+        } finally {
+
+            if (pdfUrl) {
+
+                setTimeout(() => {
+                    URL.revokeObjectURL(pdfUrl);
+                }, 60000);
+
+            }
+
+            setDownloadingNoteId(null);
 
         }
     };
@@ -183,28 +263,24 @@ const Notes = () => {
             return;
         }
 
-
         try {
 
-            await deleteNote(
-                noteId,
-                token
-            );
+            setError("");
 
+            await deleteNote(noteId, token);
 
             setNotes((previousNotes) =>
                 previousNotes.filter(
-                    (note) =>
-                        note._id !== noteId
+                    (note) => note._id !== noteId
                 )
             );
-
 
         } catch (error) {
 
             console.error(error);
 
             setError(
+                error.response?.data?.message ||
                 error.message ||
                 "Failed to delete note."
             );
@@ -219,6 +295,7 @@ const Notes = () => {
     if (loading) {
 
         return (
+
             <main className="notes-page">
 
                 <div className="notes-container">
@@ -230,24 +307,81 @@ const Notes = () => {
                 </div>
 
             </main>
+
         );
     }
 
 
+    // ==========================================
+    // Main UI
+    // ==========================================
+
     return (
+
         <main className="notes-page">
+
+            <style>{`
+
+                .download-note-button {
+                    background: linear-gradient(
+                        135deg,
+                        #0798b9,
+                        #13b5c4
+                    );
+
+                    color: #ffffff;
+
+                    border: none;
+
+                    border-radius: 10px;
+
+                    padding: 11px 14px;
+
+                    font-size: 13px;
+
+                    font-weight: 600;
+
+                    cursor: pointer;
+
+                    transition: all 0.3s ease;
+                }
+
+                .download-note-button:hover {
+                    transform: translateY(-2px);
+
+                    box-shadow: 0 5px 14px
+                        rgba(7, 152, 185, 0.25);
+                }
+
+                .download-note-button:disabled {
+                    opacity: 0.6;
+
+                    cursor: not-allowed;
+
+                    transform: none;
+                }
+
+                .note-actions {
+                    display: flex;
+
+                    flex-wrap: wrap;
+
+                    gap: 10px;
+                }
+
+            `}</style>
+
 
             <div className="notes-container">
 
                 {/* Hidden PDF input */}
+
                 <input
                     ref={fileInputRef}
                     type="file"
                     accept=".pdf,application/pdf"
                     onChange={handleFileChange}
-                    style={{
-                        display: "none"
-                    }}
+                    style={{ display: "none" }}
                 />
 
 
@@ -272,8 +406,8 @@ const Notes = () => {
 
                     </div>
 
-
                     <button
+                        type="button"
                         className="upload-pdf-button"
                         onClick={handleUploadClick}
                         disabled={uploading}
@@ -289,9 +423,11 @@ const Notes = () => {
                 {/* Error */}
 
                 {error && (
+
                     <div className="notes-error">
                         {error}
                     </div>
+
                 )}
 
 
@@ -316,6 +452,7 @@ const Notes = () => {
                         </p>
 
                         <button
+                            type="button"
                             className="primary-button"
                             onClick={handleUploadClick}
                             disabled={uploading}
@@ -332,10 +469,13 @@ const Notes = () => {
                     <>
 
                         <div className="notes-count">
+
                             {notes.length} AI{" "}
+
                             {notes.length === 1
                                 ? "Note"
                                 : "Notes"}
+
                         </div>
 
 
@@ -362,30 +502,29 @@ const Notes = () => {
 
 
                                     <h2>
-                                        {note.title}
+                                        {note.title || "Untitled Notes"}
                                     </h2>
 
 
                                     <p className="note-source">
+
                                         📄{" "}
+
                                         {note.document
                                             ?.originalFileName ||
                                             "PDF Document"}
+
                                     </p>
 
 
                                     <p className="note-summary">
 
                                         {note.summary
-                                            ? note.summary.slice(
-                                                0,
-                                                180
-                                            )
+                                            ? note.summary.slice(0, 180)
                                             : "AI-generated study notes."}
 
                                         {note.summary &&
-                                            note.summary.length >
-                                            180
+                                            note.summary.length > 180
                                             ? "..."
                                             : ""}
 
@@ -395,17 +534,19 @@ const Notes = () => {
                                     <div className="note-card-bottom">
 
                                         <span>
-                                            {note.keyPoints
-                                                ?.length || 0}{" "}
+                                            {note.keyPoints?.length || 0}{" "}
                                             Key Points
                                         </span>
 
                                     </div>
 
 
+                                    {/* Note Actions */}
+
                                     <div className="note-actions">
 
                                         <button
+                                            type="button"
                                             className="view-note-button"
                                             onClick={() =>
                                                 navigate(
@@ -418,11 +559,32 @@ const Notes = () => {
 
 
                                         <button
+                                            type="button"
+                                            className="download-note-button"
+                                            onClick={() =>
+                                                handleDownload(
+                                                    note._id,
+                                                    note.title
+                                                )
+                                            }
+                                            disabled={
+                                                downloadingNoteId !== null
+                                            }
+                                        >
+                                            {downloadingNoteId === note._id
+                                                ? "Downloading..."
+                                                : "⬇ Download Notes"}
+                                        </button>
+
+
+                                        <button
+                                            type="button"
                                             className="delete-note-button"
                                             onClick={() =>
-                                                handleDelete(
-                                                    note._id
-                                                )
+                                                handleDelete(note._id)
+                                            }
+                                            disabled={
+                                                downloadingNoteId !== null
                                             }
                                         >
                                             Delete
@@ -437,12 +599,16 @@ const Notes = () => {
                         </div>
 
                     </>
+
                 )}
 
             </div>
 
         </main>
+
     );
+
 };
+
 
 export default Notes;

@@ -1994,7 +1994,9 @@ select:focus {
     .note-actions button,
     .note-actions a {
         width: 100%;
+        gap: 15px;
     }
+
 
     .document-actions {
         flex-direction: column;
@@ -2027,6 +2029,7 @@ select:focus {
         padding: 50px 18px;
     }
 }
+
 
 /* =========================================================
    20. ACCESSIBILITY
