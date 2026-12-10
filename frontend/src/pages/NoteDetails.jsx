@@ -1,3 +1,4 @@
+
 import {
     useEffect,
     useState
@@ -14,6 +15,8 @@ import {
     getNote
 } from "../services/noteService";
 
+import generateNotesPdf from "../utils/generateNotesPdf";
+
 
 const NoteDetails = () => {
 
@@ -21,23 +24,19 @@ const NoteDetails = () => {
         token
     } = useAuth();
 
-
     const {
         id
     } = useParams();
-
 
     const [
         note,
         setNote
     ] = useState(null);
 
-
     const [
         loading,
         setLoading
     ] = useState(true);
-
 
     const [
         error,
@@ -45,6 +44,70 @@ const NoteDetails = () => {
     ] = useState("");
 
 
+    // Download generated notes as PDF
+    const handleDownloadPdf = () => {
+
+        if (!note) {
+            return;
+        }
+
+        const pdfBlob = generateNotesPdf(note);
+
+        const pdfUrl = URL.createObjectURL(pdfBlob);
+
+        const link = document.createElement("a");
+
+        link.href = pdfUrl;
+
+        link.download = `${note.title || "NoteAI-Notes"}.pdf`;
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        document.body.removeChild(link);
+
+        setTimeout(() => {
+            URL.revokeObjectURL(pdfUrl);
+        }, 10000);
+    };
+
+
+    // Open generated notes in a new PDF tab
+    const handleOpenPdf = () => {
+
+        if (!note) {
+            return;
+        }
+
+        const pdfBlob = generateNotesPdf(note);
+
+        const pdfUrl = URL.createObjectURL(pdfBlob);
+
+        const pdfWindow = window.open(pdfUrl, "_blank");
+
+        if (!pdfWindow) {
+
+            const link = document.createElement("a");
+
+            link.href = pdfUrl;
+
+            link.download = `${note.title || "NoteAI-Notes"}.pdf`;
+
+            document.body.appendChild(link);
+
+            link.click();
+
+            document.body.removeChild(link);
+        }
+
+        setTimeout(() => {
+            URL.revokeObjectURL(pdfUrl);
+        }, 60000);
+    };
+
+
+    // Load note details from backend
     useEffect(() => {
 
         const loadNote = async () => {
@@ -53,20 +116,16 @@ const NoteDetails = () => {
 
                 setLoading(true);
 
-                const response =
-                    await getNote(
-                        id,
-                        token
-                    );
+                setError("");
 
-                setNote(
-                    response.data.note
-                );
+                const response = await getNote(id, token);
+
+                setNote(response.data.note);
 
             } catch (error) {
 
                 setError(
-                    error.message
+                    error.message || "Failed to load notes."
                 );
 
             } finally {
@@ -76,17 +135,18 @@ const NoteDetails = () => {
             }
         };
 
-
-        if (token) {
+        if (token && id) {
             loadNote();
         }
 
     }, [id, token]);
 
 
+    // Loading screen
     if (loading) {
 
         return (
+
             <div className="details-page">
 
                 <div className="details-loading">
@@ -101,13 +161,16 @@ const NoteDetails = () => {
                 </div>
 
             </div>
+
         );
     }
 
 
+    // Error screen
     if (error) {
 
         return (
+
             <div className="details-page">
 
                 <div className="notes-container">
@@ -126,6 +189,7 @@ const NoteDetails = () => {
                 </div>
 
             </div>
+
         );
     }
 
@@ -142,6 +206,8 @@ const NoteDetails = () => {
             <div className="details-container">
 
 
+                {/* Back button */}
+
                 <Link
                     to="/notes"
                     className="back-notes-button"
@@ -150,12 +216,13 @@ const NoteDetails = () => {
                 </Link>
 
 
+                {/* Note Header */}
+
                 <header className="note-header">
 
                     <div className="note-header-icon">
                         📘
                     </div>
-
 
                     <div>
 
@@ -167,18 +234,14 @@ const NoteDetails = () => {
                             {note.title}
                         </h1>
 
-
                         {note.document && (
 
                             <p>
 
-                                Generated from:
-                                {" "}
+                                Generated from: {" "}
+
                                 <strong>
-                                    {
-                                        note.document
-                                            .originalFileName
-                                    }
+                                    {note.document.originalFileName}
                                 </strong>
 
                             </p>
@@ -189,6 +252,8 @@ const NoteDetails = () => {
 
                 </header>
 
+
+                {/* AI Summary */}
 
                 <section className="summary-section">
 
@@ -204,13 +269,14 @@ const NoteDetails = () => {
 
                     </div>
 
-
                     <p>
                         {note.summary}
                     </p>
 
                 </section>
 
+
+                {/* Key Points */}
 
                 <section className="key-points-section">
 
@@ -226,14 +292,10 @@ const NoteDetails = () => {
 
                     </div>
 
-
                     <div className="key-points-list">
 
                         {note.keyPoints?.map(
-                            (
-                                point,
-                                index
-                            ) => (
+                            (point, index) => (
 
                                 <div
                                     className="key-point"
@@ -258,6 +320,8 @@ const NoteDetails = () => {
                 </section>
 
 
+                {/* Detailed Notes */}
+
                 <section className="detailed-notes-section">
 
                     <div className="section-title">
@@ -272,98 +336,85 @@ const NoteDetails = () => {
 
                     </div>
 
-
                     <div className="detailed-content">
 
                         {note.content
                             ?.split("\n")
-                            .map(
-                                (
-                                    line,
-                                    index
-                                ) => {
+                            .map((line, index) => {
 
-                                    const trimmed =
-                                        line.trim();
+                                const trimmed = line.trim();
 
-
-                                    if (!trimmed) {
-
-                                        return (
-                                            <div
-                                                key={index}
-                                                className="content-space"
-                                            />
-                                        );
-
-                                    }
-
-
-                                    if (
-                                        /^\d+\./.test(
-                                            trimmed
-                                        )
-                                    ) {
-
-                                        return (
-                                            <h3
-                                                key={index}
-                                            >
-                                                {trimmed}
-                                            </h3>
-                                        );
-
-                                    }
-
-
-                                    if (
-                                        trimmed.startsWith(
-                                            "•"
-                                        ) ||
-                                        trimmed.startsWith(
-                                            "-"
-                                        )
-                                    ) {
-
-                                        return (
-                                            <div
-                                                key={index}
-                                                className="content-bullet"
-                                            >
-                                                <span>
-                                                    •
-                                                </span>
-
-                                                <p>
-                                                    {
-                                                        trimmed
-                                                            .replace(
-                                                                /^[•-]\s*/,
-                                                                ""
-                                                            )
-                                                    }
-                                                </p>
-                                            </div>
-                                        );
-
-                                    }
-
+                                // Empty lines
+                                if (!trimmed) {
 
                                     return (
-                                        <p
-                                            key={index}
-                                        >
-                                            {trimmed}
-                                        </p>
-                                    );
 
+                                        <div
+                                            key={index}
+                                            className="content-space"
+                                        />
+
+                                    );
                                 }
-                            )}
+
+
+                                // Numbered headings
+                                if (/^\d+\./.test(trimmed)) {
+
+                                    return (
+
+                                        <h3 key={index}>
+                                            {trimmed}
+                                        </h3>
+
+                                    );
+                                }
+
+
+                                // Bullet points
+                                if (
+                                    trimmed.startsWith("•") ||
+                                    trimmed.startsWith("-")
+                                ) {
+
+                                    return (
+
+                                        <div
+                                            key={index}
+                                            className="content-bullet"
+                                        >
+
+                                            <span>
+                                                •
+                                            </span>
+
+                                            <p>
+                                                {trimmed.replace(/^[•-]\s*/, "")}
+                                            </p>
+
+                                        </div>
+
+                                    );
+                                }
+
+
+                                // Normal paragraphs
+                                return (
+
+                                    <p key={index}>
+                                        {trimmed}
+                                    </p>
+
+                                );
+
+                            })}
 
                     </div>
 
                 </section>
 
+
+                {/* PDF and Navigation Actions */}
 
                 <div className="notes-bottom-actions">
 
@@ -374,7 +425,22 @@ const NoteDetails = () => {
                         ← Back to My Notes
                     </Link>
 
+                    <button
+                        className="primary-button"
+                        onClick={handleOpenPdf}
+                    >
+                        📄 Open PDF
+                    </button>
+
+                    <button
+                        className="primary-button"
+                        onClick={handleDownloadPdf}
+                    >
+                        ⬇ Download PDF
+                    </button>
+
                 </div>
+
 
             </div>
 
